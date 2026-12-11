@@ -18,6 +18,9 @@ except ImportError:
 
 
 CACHE_VERSION = 1
+RNA_HVG_INPUT_THRESHOLD = 5000
+RNA_HVG_TARGET = 3000
+RNA_FEATURE_POLICY = f"keep-through-{RNA_HVG_INPUT_THRESHOLD}-else-hvg-{RNA_HVG_TARGET}"
 
 
 def is_zarr_path(path):
@@ -181,6 +184,10 @@ def _cache_matches(group, source, data_type):
         and group.attrs.get("source_path") == source.path
         and tuple(group.attrs.get("source_shape", ())) == source.shape
         and group.attrs.get("data_type") == data_type
+        and (
+            data_type != "RNA"
+            or group.attrs.get("rna_feature_policy") == RNA_FEATURE_POLICY
+        )
     )
 
 
@@ -211,6 +218,8 @@ def build_training_cache(source, data_type, cache_path, chunk_size):
             "data_type": data_type,
         }
     )
+    if data_type == "RNA":
+        group.attrs["rna_feature_policy"] = RNA_FEATURE_POLICY
     compressor = Blosc(cname="zstd", clevel=3, shuffle=Blosc.BITSHUFFLE)
     size_factors = group.create_dataset(
         "size_factor",
@@ -243,10 +252,12 @@ def build_training_cache(source, data_type, cache_path, chunk_size):
         gene_sums, gene_sum_squares, source.n_obs
     )
     if data_type == "RNA":
-        n_top_genes = 3000 if source.n_vars < 5000 else None
-        hvg_mask = _highly_variable_mask(
-            means, variances, n_top_genes=n_top_genes
-        )
+        if source.n_vars > RNA_HVG_INPUT_THRESHOLD:
+            hvg_mask = _highly_variable_mask(
+                means, variances, n_top_genes=RNA_HVG_TARGET
+            )
+        else:
+            hvg_mask = np.ones(source.n_vars, dtype=bool)
     elif data_type == "ATAC":
         hvg_mask = _highly_variable_mask(
             means, variances, n_top_genes=30000

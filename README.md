@@ -58,6 +58,8 @@ Note that to correctly install pytorch to enable GPU acceleration, we recommend 
 
 ### Input Data
 
+For RNA inputs, MetaQ keeps all supplied genes when there are 5,000 or fewer, including preselected panels. Wider RNA inputs use Scanpy-style selection targeting 3,000 highly variable genes. This applies to both H5AD and Zarr; older RNA Zarr training caches are rebuilt when reused.
+
 MetaQ accepts [AnnData](https://anndata.readthedocs.io/en/latest/index.html) in the `h5ad` or Zarr format as input. To use MetaQ for metacell inference, run
 
 ```bash

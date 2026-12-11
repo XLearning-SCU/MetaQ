@@ -4,6 +4,8 @@ import scanpy as sc
 from scipy import sparse
 from torch.utils.data import Dataset, DataLoader
 from streaming_data import (
+    RNA_HVG_INPUT_THRESHOLD,
+    RNA_HVG_TARGET,
     ZarrDataSource,
     compute_metacell_zarr,
     is_zarr_path,
@@ -49,13 +51,12 @@ def preprocess(adata, data_type):
         sf = np.asarray(raw.sum(axis=1)).reshape(-1, 1) / 1e4
         sc.pp.log1p(adata)
         adata_ = adata.copy()
-        if adata.shape[1] < 5000:
-            sc.pp.highly_variable_genes(adata, n_top_genes=3000)
-        else:
-            sc.pp.highly_variable_genes(adata)
-        hvg_index = adata.var["highly_variable"].to_numpy(copy=True)
-        raw = raw[:, hvg_index]
-        adata = adata[:, hvg_index].copy()
+        # Preserve targeted panels; select HVGs only for wider RNA inputs.
+        if adata.n_vars > RNA_HVG_INPUT_THRESHOLD:
+            sc.pp.highly_variable_genes(adata, n_top_genes=RNA_HVG_TARGET)
+            hvg_index = adata.var["highly_variable"].to_numpy(copy=True)
+            raw = raw[:, hvg_index]
+            adata = adata[:, hvg_index].copy()
     elif data_type == "ADT":
         sc.pp.normalize_total(adata, target_sum=1e4)
         sf = np.asarray(raw.sum(axis=1)).reshape(-1, 1) / 1e4
