@@ -10,6 +10,8 @@ from streaming_data import (
     compute_metacell_zarr,
     is_zarr_path,
     load_zarr_data,
+    validate_raw_counts,
+    warn_fractional_counts,
 )
 
 
@@ -43,7 +45,9 @@ class MetaQDataset(Dataset):
         return data
 
 
-def preprocess(adata, data_type):
+def preprocess(adata, data_type, source="Input AnnData"):
+    if validate_raw_counts(adata.X, source, data_type):
+        warn_fractional_counts(source, data_type)
     raw = adata.X.copy()
 
     if data_type == "RNA":
@@ -103,7 +107,7 @@ def load_data(args):
         data_type = args.data_type[i]
 
         adata = sc.read_h5ad(data_path)
-        x, sf, raw, adata = preprocess(adata, data_type)
+        x, sf, raw, adata = preprocess(adata, data_type, source=data_path)
 
         x_list.append(x)
         sf_list.append(sf)
