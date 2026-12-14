@@ -38,7 +38,9 @@ class BatchCompatibilityTest(unittest.TestCase):
 
     def test_dense_and_sparse_validation(self):
         for make in (np.array, sparse.csr_matrix, sparse.csc_matrix):
-            validate_raw_counts(make([[0.0, 1.0]]), "sample", "RNA")
+            self.assertFalse(validate_raw_counts(make([[0.0, 1.0]]), "sample", "RNA"))
+            self.assertFalse(validate_raw_counts(make([[0.0, 1.0 + 1e-8]]), "sample", "RNA"))
+            self.assertTrue(validate_raw_counts(make([[0.0, 1.25]]), "sample", "RNA"))
             for value in (-1, np.nan, np.inf):
                 with self.subTest(make=make, value=value):
                     with self.assertRaisesRegex(ValueError, r"sample.*RNA.*raw counts"):
@@ -67,11 +69,24 @@ class BatchCompatibilityTest(unittest.TestCase):
                 result = self.run_metaq(work, "valid.h5ad", run_name, *flags)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("Training Done", result.stdout)
+                self.assertNotIn(".X contains non-integer values", result.stderr)
                 self.assertTrue((work / "save" / f"{run_name}_4metacell_ids.h5ad").is_file())
             ad.AnnData(sparse.csr_matrix(x)).write_zarr(work / "valid.zarr")
             result = self.run_metaq(work, "valid.zarr", "validzarr", "--chunk_size", "16")
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertTrue((work / "save" / "validzarr_4metacell_ids.h5ad").is_file())
+
+            x[-1, -1] += 0.25
+            fraction = ad.AnnData(sparse.csr_matrix(x))
+            fraction.write_h5ad(work / "fraction.h5ad")
+            fraction.write_zarr(work / "fraction.zarr")
+            for filename, run_name in (("fraction.h5ad", "frac-h5ad"),
+                                       ("fraction.zarr", "frac-zarr"),
+                                       ("fraction.zarr", "frac-zarr")):
+                result = self.run_metaq(work, filename, run_name, "--chunk_size", "16")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(result.stderr.count(".X contains non-integer values"), 1)
+                self.assertIn("Training Done", result.stdout)
 
             x[-1, -1] = -1
             bad = ad.AnnData(sparse.csr_matrix(x))

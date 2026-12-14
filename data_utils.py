@@ -11,6 +11,7 @@ from streaming_data import (
     is_zarr_path,
     load_zarr_data,
     validate_raw_counts,
+    warn_fractional_counts,
 )
 
 
@@ -45,7 +46,8 @@ class MetaQDataset(Dataset):
 
 
 def preprocess(adata, data_type, source="Input AnnData"):
-    validate_raw_counts(adata.X, source, data_type)
+    if validate_raw_counts(adata.X, source, data_type):
+        warn_fractional_counts(source, data_type)
     raw = adata.X.copy()
 
     if data_type == "RNA":

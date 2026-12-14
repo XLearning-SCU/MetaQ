@@ -113,7 +113,14 @@ values are rejected before training. If `.X` contains normalized or scaled
 values, check whether `.raw.X` or a counts layer holds the original counts;
 align the cells and feature IDs before writing those counts into `.X` of a
 new input file. MetaQ does not switch matrices or clip values automatically.
-Passing this check does not establish that the matrix contains raw counts.
+Non-integer values (beyond floating-point rounding tolerance) trigger a warning
+but do not stop the run. This catches many normalized inputs, but some processed
+matrices have only integer values and some valid count estimates are fractional.
+MetaQ does not try to infer the input's provenance.
+
+For Zarr, the check runs when the training cache is built. Only reuse a cache
+with an unchanged input store; use a fresh `--cache_path` if you update or replace
+the input, even if its path and shape stay the same.
 
 For an atlas-scale Zarr input, use:
 
