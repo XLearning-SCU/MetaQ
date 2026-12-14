@@ -101,11 +101,19 @@ In addition to the above arguments, which must be provided to perform metacell i
 - `--batch_size [int]` (Default=512) the size of mini-batch.
 - `--num_workers [int]` (Default=0) the number of DataLoader worker processes. Increase it when running from a script protected by an `if __name__ == "__main__":` guard.
 - `--skip_pairwise_metrics` skips the quadratic-memory compactness and separation evaluation. Use this for large datasets.
+- `--no_progress` disables the training and pairwise-evaluation progress bars. They are also disabled automatically on Windows and when standard output is redirected; training and normal log messages are unchanged.
 - `--skip_visualization` skips the full-cell neighbor graph, UMAP, and plotting. Use this for large datasets.
 - `--chunk_size [int]` (Default=5000) the number of consecutive cells processed from a Zarr input at a time.
 - `--cache_path [str]` stores the reusable raw-HVG training cache and disk-backed inference arrays for a Zarr input.
 - `--converge_threshold [int]` (Default=10) early stop training when the losses are stable for several consecutive epochs.
 - `--random_seed [int]` (Default=1) the random seed.
+
+MetaQ expects raw counts in AnnData `.X` (H5AD or Zarr). Negative or non-finite
+values are rejected before training. If `.X` contains normalized or scaled
+values, check whether `.raw.X` or a counts layer holds the original counts;
+align the cells and feature IDs before writing those counts into `.X` of a
+new input file. MetaQ does not switch matrices or clip values automatically.
+Passing this check does not establish that the matrix contains raw counts.
 
 For an atlas-scale Zarr input, use:
 

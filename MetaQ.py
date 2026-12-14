@@ -11,8 +11,8 @@ import numpy as np
 import scanpy as sc
 import seaborn as sns
 from model import MetaQ
+from metaq_progress import progress_bar
 from matplotlib import rcParams
-from alive_progress import alive_bar
 from engine import train_one_epoch, warm_one_epoch, inference
 from data_utils import load_data, compute_metacell
 from eval_utils import (
@@ -48,7 +48,8 @@ def main(args):
 
     print("======= Training Start =======")
 
-    with alive_bar(args.train_epoch, enrich_print=False) as bar:
+    no_progress = getattr(args, "no_progress", False)
+    with progress_bar(args.train_epoch, disabled=no_progress) as bar:
         loss_rec_his = loss_vq_his = 1e7
         stable_epochs = 0
         if args.codebook_init == "Random":
@@ -175,6 +176,7 @@ def main(args):
                     adata,
                     fig_save_name + "_" + args.data_type[i],
                     omics_num > 1,
+                    no_progress=no_progress,
                 )
 
     print("======= Inference Done =======")
@@ -204,6 +206,7 @@ if __name__ == "__main__":
     parser.add_argument("--num_workers", type=int, default=0)
     parser.add_argument("--skip_pairwise_metrics", action="store_true")
     parser.add_argument("--skip_visualization", action="store_true")
+    parser.add_argument("--no_progress", action="store_true", help="Disable progress bars")
     parser.add_argument("--chunk_size", type=int, default=5000)
     parser.add_argument("--cache_path", type=str, default=None)
     parser.add_argument("--converge_threshold", type=int, default=10)

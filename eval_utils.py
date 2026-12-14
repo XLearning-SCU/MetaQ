@@ -5,7 +5,7 @@ import scanpy as sc
 import seaborn as sns
 import matplotlib.pyplot as plt
 from scipy import sparse
-from alive_progress import alive_bar
+from metaq_progress import progress_bar
 from sklearn.metrics import balanced_accuracy_score
 
 
@@ -30,7 +30,7 @@ def pearson_pytorch(A, B):
     return correlation_matrix.cpu().numpy()
 
 
-def pairwise_correlation(data, save_name):
+def pairwise_correlation(data, save_name, no_progress=False):
     cell_num = data.shape[0]
     save_path = "./save/" + save_name + "_" + str(cell_num) + "cells_correlation.npy"
     try:
@@ -42,7 +42,7 @@ def pairwise_correlation(data, save_name):
         chunk_size = 5000
         chunks_num = cell_num // chunk_size + 1 if cell_num % chunk_size != 0 else 0
         total_steps = chunks_num * chunks_num
-        with alive_bar(total_steps, enrich_print=False) as bar:
+        with progress_bar(total_steps, disabled=no_progress) as bar:
             for i in range(0, cell_num, chunk_size):
                 row_start, row_end = i, min(i + chunk_size, cell_num)
                 for j in range(0, cell_num, chunk_size):
@@ -91,7 +91,7 @@ def separation(corr, metacell_assign):
 
 
 def plot_compactness_separation(
-    raw_count, assignment_adata, save_name, multi_omics=False
+    raw_count, assignment_adata, save_name, multi_omics=False, no_progress=False
 ):
     raw_adata = sc.AnnData(raw_count)
     sc.pp.normalize_total(raw_adata, target_sum=1e4)
@@ -101,7 +101,7 @@ def plot_compactness_separation(
         corr_save_name = save_name.split("_")[0]
     else:
         corr_save_name = save_name.split("_")[0] + "_" + save_name.split("_")[-1]
-    corr = pairwise_correlation(raw_adata.X, corr_save_name)
+    corr = pairwise_correlation(raw_adata.X, corr_save_name, no_progress=no_progress)
     assignments = assignment_adata.obs["metacell"]
 
     compactness_scores = compactness(corr, assignments)

@@ -18,6 +18,7 @@ except ImportError:
 
 
 CACHE_VERSION = 1
+COUNT_VALIDATION_VERSION = 1
 RNA_HVG_INPUT_THRESHOLD = 5000
 RNA_HVG_TARGET = 3000
 RNA_FEATURE_POLICY = f"keep-through-{RNA_HVG_INPUT_THRESHOLD}-else-hvg-{RNA_HVG_TARGET}"
@@ -76,6 +77,37 @@ class ZarrDataSource:
             values = pd.Series(np.asarray(read_elem(node)), name=key)
         self._obs_cache[key] = values
         return values
+
+
+def validate_raw_counts(matrix, source, data_type, row_start=0, chunk_size=1024):
+    """Fail early on invalid X values without densifying sparse inputs."""
+    if matrix is None:
+        raise ValueError(f"{source} ({data_type}): no .X matrix; supply raw counts in .X.")
+    # AnnData uses CSR/CSC. Convert other sparse formats without densifying.
+    if sparse.issparse(matrix):
+        if matrix.format not in ("csr", "csc", "coo"):
+            matrix = matrix.tocoo()
+        values = matrix.data
+        block_size = 1 << 20
+        blocks = (
+            (row_start, values[i:i + block_size])
+            for i in range(0, values.size, block_size)
+        )
+    else:
+        blocks = (
+            (row_start + i, matrix[i:i + chunk_size])
+            for i in range(0, matrix.shape[0], chunk_size)
+        )
+
+    for start, block in blocks:
+        if not np.isfinite(block).all() or np.any(block < 0):
+            raise ValueError(
+                f"{source} ({data_type}): .X contains negative or non-finite values "
+                f"(scanning from row {start + 1}). MetaQ needs finite, non-negative "
+                "raw counts in .X, not normalized or scaled values. "
+                "If available, use verified counts from .raw.X or a counts layer "
+                "aligned to the same cells and features. Do not clip invalid values."
+            )
 
 
 def _row_normalize(counts, target_sum=1e4, dtype=np.float32):
@@ -181,6 +213,7 @@ def _cache_matches(group, source, data_type):
     return (
         group.attrs.get("metaq_cache_version") == CACHE_VERSION
         and group.attrs.get("complete", False)
+        and group.attrs.get("count_validation_version") == COUNT_VALIDATION_VERSION
         and group.attrs.get("source_path") == source.path
         and tuple(group.attrs.get("source_shape", ())) == source.shape
         and group.attrs.get("data_type") == data_type
@@ -236,6 +269,7 @@ def build_training_cache(source, data_type, cache_path, chunk_size):
     for start in range(0, source.n_obs, chunk_size):
         end = min(start + chunk_size, source.n_obs)
         counts = source.read_rows(start, end)
+        validate_raw_counts(counts, source.path, data_type, row_start=start)
         sf, normalized = _row_normalize(counts)
         size_factors[start:end] = sf.astype(np.float32)
         if sparse.issparse(normalized):
@@ -335,6 +369,7 @@ def build_training_cache(source, data_type, cache_path, chunk_size):
         compressor=compressor,
         overwrite=True,
     )
+    group.attrs["count_validation_version"] = COUNT_VALIDATION_VERSION
     group.attrs["complete"] = True
     print(
         str(cache_path),
